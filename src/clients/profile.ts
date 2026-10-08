@@ -7,10 +7,10 @@ export interface ProfileClient {
   fetch(accessToken: string, traceId?: string): Promise<Profile | null>;
 }
 
-// Nombre y avatar salen de discordia-users, llamando a /users/me con el token
-// del propio usuario (asi no hace falta un endpoint interno nuevo ni exponer
-// datos de terceros). Es BEST-EFFORT: si users esta caido, el usuario igual
-// entra a voz y aparece como "Usuario". No hay retry: no vale la pena demorar el join.
+//Nombre y avatar salen de discordia-users, llamando a /users/me con el token
+//del propio usuario (asi no hace falta un endpoint interno nuevo ni exponer
+//datos de terceros). Es BEST-EFFORT: si users esta caido, el usuario igual
+//entra a voz y aparece como "Usuario". No hay retry: no vale la pena demorar el join.
 export class HttpProfileClient implements ProfileClient {
   constructor(
     private readonly baseUrl: string,
