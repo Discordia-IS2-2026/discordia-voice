@@ -23,6 +23,7 @@ export function buildRuntime() {
   const service = new VoiceService({
     membership: new HttpMembershipClient({
       baseUrl: config.serversServiceUrl,
+      internalToken: config.internalServiceToken,
       timeoutMs: config.membership.timeoutMs,
       maxAttempts: config.membership.maxAttempts,
     }),

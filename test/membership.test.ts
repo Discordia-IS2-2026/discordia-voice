@@ -20,6 +20,17 @@ describe("HttpMembershipClient", () => {
     expect(init.headers["x-trace-id"]).toBe("trace-1");
   });
 
+  it("manda x-internal-token solo si está configurado", async () => {
+    //Una Response nueva por llamada: el body de una Response solo se puede leer una vez.
+    const fetchImpl = jest.fn().mockImplementation(async () => json(200, { allowed: true }));
+    await client(fetchImpl as unknown as typeof fetch).check(CH, US);
+    expect(fetchImpl.mock.calls[0][1].headers["x-internal-token"]).toBeUndefined();
+
+    const withToken = new HttpMembershipClient({ baseUrl: "http://servers:4020", internalToken: "secreto", timeoutMs: 500, maxAttempts: 1, fetchImpl: fetchImpl as unknown as typeof fetch, sleepFn: noWait });
+    await withToken.check(CH, US);
+    expect(fetchImpl.mock.calls[1][1].headers["x-internal-token"]).toBe("secreto");
+  });
+
   it("v1: { allowed } deja serverId, channelType y permissions en null", async () => {
     const fetchImpl = jest.fn().mockResolvedValue(json(200, { allowed: true }));
     const access = await client(fetchImpl as unknown as typeof fetch).check(CH, US);

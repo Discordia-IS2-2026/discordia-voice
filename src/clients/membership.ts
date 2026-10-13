@@ -22,6 +22,8 @@ class TransientError extends Error {}
 //Configuraciones necesarias para realizar la llamada
 export interface HttpMembershipOptions {
   baseUrl: string;
+  /** Token entre servicios: si discordia-servers define INTERNAL_SERVICE_TOKEN, hay que mandarlo */
+  internalToken?: string;
   timeoutMs: number;
   maxAttempts: number;
   fetchImpl?: typeof fetch;
@@ -71,7 +73,11 @@ export class HttpMembershipClient implements MembershipClient {
     let response: Response;
     try {
       response = await this.fetchImpl(url, {
-        headers: traceId ? { "x-trace-id": traceId } : {},
+        headers: {
+          ...(traceId ? { "x-trace-id": traceId } : {}),
+         //Si servers protege /internal/* con INTERNAL_SERVICE_TOKEN, sin este header responde 401.
+         ...(this.opts.internalToken ? { "x-internal-token": this.opts.internalToken } : {}),
+        },
         signal: AbortSignal.timeout(this.opts.timeoutMs),
       });
     } catch {
