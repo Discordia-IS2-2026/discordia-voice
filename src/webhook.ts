@@ -1,13 +1,31 @@
 import { Router } from "express";
 import express from "express";
-import { WebhookEvent, WebhookReceiver } from "livekit-server-sdk";
+import { TrackSource, WebhookEvent, WebhookReceiver } from "livekit-server-sdk";
 import type { Logger } from "pino";
 import { config } from "./config";
 import { channelIdFromRoom, parseRoomMetadata } from "./domain";
-import { EventBus, VoiceEvent } from "./events";
+import { EventBus, VoiceEvent, VoiceEventType } from "./events";
 import { asyncHandler } from "./http";
 import { rootLogger } from "./logger";
 import type { PresenceStore } from "./presence-store";
+
+//Tipo de evento de voz que produce cada webhook de LiveKit (null = no nos interesa).
+//Las pistas solo importan si son de pantalla: asi los que miran la lista de canales
+//ven quien esta "en vivo" sin estar en la llamada.
+function voiceEventType(event: WebhookEvent): VoiceEventType | null {
+  switch (event.event) {
+    case "participant_joined":
+      return "voice.joined";
+    case "participant_left":
+      return "voice.left";
+    case "track_published":
+      return event.track?.source === TrackSource.SCREEN_SHARE ? "voice.stream_started" : null;
+    case "track_unpublished":
+      return event.track?.source === TrackSource.SCREEN_SHARE ? "voice.stream_stopped" : null;
+    default:
+      return null;
+  }
+}
 
 //LiveKit avisa por webhook cuando alguien entra o sale de una sala. Es la unica
 //fuente confiable de "se conecto / se desconecto": cubre tambien al que cierra la
@@ -23,7 +41,8 @@ export class WebhookProcessor {
   //irrelevante o duplicado). Lanza si no pudo publicar: el webhook responde 5xx y
   //LiveKit reintenta; por eso el eventId (= id del webhook) es estable.
   async handle(event: WebhookEvent): Promise<boolean> {
-    if (event.event !== "participant_joined" && event.event !== "participant_left") return false;
+    const type = voiceEventType(event);
+    if (!type) return false;
 
     const channelId = event.room ? channelIdFromRoom(event.room.name) : null;
     const info = event.participant;
@@ -34,7 +53,6 @@ export class WebhookProcessor {
       return false;
     }
 
-    const joined = event.event === "participant_joined";
     let avatarUrl: string | null = null;
     try {
       const meta = JSON.parse(info.metadata || "{}") as { avatarUrl?: unknown };
@@ -45,7 +63,7 @@ export class WebhookProcessor {
 
     const voiceEvent: VoiceEvent = {
       eventId: event.id,
-      type: joined ? "voice.joined" : "voice.left",
+      type,
       occurredAt: new Date(Number(event.createdAt) * 1000 || Date.now()).toISOString(),
       payload: {
         serverId: parseRoomMetadata(event.room?.metadata)?.serverId ?? null,
@@ -57,8 +75,9 @@ export class WebhookProcessor {
     };
 
     try {
-      if (joined) await this.presence.setCurrent(info.identity, channelId);
-      else await this.presence.clearIfCurrent(info.identity, channelId);
+      //Solo entrar/salir cambia el canal actual; compartir pantalla no lo toca
+      if (type === "voice.joined") await this.presence.setCurrent(info.identity, channelId);
+      else if (type === "voice.left") await this.presence.clearIfCurrent(info.identity, channelId);
       await this.bus.publish(voiceEvent);
     } catch (err) {
       //Libera la marca para que el reintento del webhook si se procese

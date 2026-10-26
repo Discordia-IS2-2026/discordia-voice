@@ -28,6 +28,7 @@ export function participantFromInfo(info: ParticipantInfo): VoiceParticipant {
   const mic = info.tracks.filter((t) => t.type === TrackType.AUDIO && t.source === TrackSource.MICROPHONE);
   //Sin pista de microfono publicada (ej: permiso denegado) tambien cuenta como silenciado
   const muted = mic.length === 0 ? true : mic.every((t) => t.muted);
+  const streaming = info.tracks.some((t) => t.source === TrackSource.SCREEN_SHARE);
 
   let avatarUrl: string | null = null;
   try {
@@ -43,6 +44,7 @@ export function participantFromInfo(info: ParticipantInfo): VoiceParticipant {
     name: info.name || "Usuario",
     avatarUrl,
     muted,
+    streaming,
     joinedAt: new Date(joinedMs).toISOString(),
   };
 }
@@ -73,8 +75,8 @@ export class LiveKitRooms implements VoiceRooms {
       roomJoin: true,
       canSubscribe: true,
       canPublish: true,
-      //Solo audio de microfono. Camara y pantalla son historias optativas posteriores.
-      canPublishSources: [TrackSource.MICROPHONE],
+      //Microfono y pantalla compartida (con su audio, ej. una pestaña con sonido). Camara todavia no.
+      canPublishSources: [TrackSource.MICROPHONE, TrackSource.SCREEN_SHARE, TrackSource.SCREEN_SHARE_AUDIO],
       canPublishData: false,
     });
     return token.toJwt();

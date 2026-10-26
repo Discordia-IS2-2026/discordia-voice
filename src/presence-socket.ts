@@ -15,6 +15,8 @@ export const SOCKET_PATH = "/voice-socket";
 const MAX_CHANNELS_PER_SUBSCRIBE = 50;
 const AUTHORIZE_CONCURRENCY = 5;
 export const channelRoom = (channelId: string) => `voice:channel:${channelId}`;
+//Nombre del evento de socket para cada evento del bus ("voice.joined" -> "voice:joined").
+const socketEventName = (type: VoiceEvent["type"]) => type.replace(".", ":");
 
 export interface SubscribeAck {
   //Snapshot actual de cada canal autorizado: es la "verdad" a la que el cliente
@@ -44,6 +46,7 @@ async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T) => Promis
 //en tiempo real. Protocolo "snapshot + deltas":
 //cliente -> presence:subscribe {channelIds}   (ack = snapshot)
 //servidor -> voice:joined / voice:left        (deltas)
+//           voice:stream_started / voice:stream_stopped (empezo/dejo de compartir pantalla)
 //Al reconectar, el cliente vuelve a suscribirse y el snapshot corrige lo perdido.
 export class PresenceSocket {
   private io: IOServer | null = null;
@@ -119,7 +122,7 @@ export class PresenceSocket {
   }
 
   private broadcast(event: VoiceEvent): void {
-    this.io?.to(channelRoom(event.payload.channelId)).emit(event.type === "voice.joined" ? "voice:joined" : "voice:left", {
+    this.io?.to(channelRoom(event.payload.channelId)).emit(socketEventName(event.type), {
       eventId: event.eventId,
       occurredAt: event.occurredAt,
       ...event.payload,
