@@ -8,7 +8,7 @@ Auth: `Authorization: Bearer <access token>`. Errores: `{ "detail": string, "cod
 | `POST /voice/channels/{id}/leave` | `204` (idempotente) | `401` · `503` |
 | `GET /voice/channels/{id}/participants` | `200 { channelId, participants:[{userId,name,avatarUrl,muted,streaming,joinedAt}] }` | `401` · `403` · `404` · `503` |
 
-`token` es un JWT de LiveKit (identidad = `userId`, puede publicar micrófono y pantalla compartida con su audio, TTL 300 s, solo sirve para conectar).
+`token` es un JWT de LiveKit (identidad = `userId`, puede publicar micrófono, cámara y pantalla compartida con su audio, TTL 300 s, solo sirve para conectar).
 **Socket de presencia**: Socket.IO, `path=/voice-socket`, `transports=['websocket']`. Handshake: `auth:{token}` (JWT de
 acceso) y `?token=` para el gateway. Cliente→servidor `presence:subscribe {channelIds:[≤50 uuid]}` con ack
 `{channels:{id:Participant[]}, denied:[], unavailable:[]}`; `presence:unsubscribe`. Servidor→cliente `voice:joined` /

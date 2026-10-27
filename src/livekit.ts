@@ -75,8 +75,8 @@ export class LiveKitRooms implements VoiceRooms {
       roomJoin: true,
       canSubscribe: true,
       canPublish: true,
-      //Microfono y pantalla compartida (con su audio, ej. una pestaña con sonido). Camara todavia no.
-      canPublishSources: [TrackSource.MICROPHONE, TrackSource.SCREEN_SHARE, TrackSource.SCREEN_SHARE_AUDIO],
+      //Microfono, camara y pantalla compartida (con su audio, ej. una pestaña con sonido).
+      canPublishSources: [TrackSource.MICROPHONE, TrackSource.CAMERA, TrackSource.SCREEN_SHARE, TrackSource.SCREEN_SHARE_AUDIO],
       canPublishData: false,
     });
     return token.toJwt();
