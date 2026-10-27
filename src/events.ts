@@ -1,6 +1,6 @@
 //Contrato de eventos de voz
 //Mismo envelope que usa discordia-servers: { eventId, type, occurredAt, payload }.
-export type VoiceEventType = "voice.joined" | "voice.left";
+export type VoiceEventType = "voice.joined" | "voice.left" | "voice.stream_started" | "voice.stream_stopped";
 
 export interface VoiceEventPayload {
   serverId: string | null;

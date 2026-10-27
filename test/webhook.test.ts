@@ -81,6 +81,40 @@ describe("POST /voice/webhooks/livekit", () => {
     expect(bus.published[0].type).toBe("voice.left"); // igual se informa que salio del viejo
   });
 
+  it("track_published de pantalla publica voice.stream_started sin tocar el canal actual", async () => {
+    const { presence, bus, post } = setup();
+    await presence.setCurrent(USER, CHANNEL);
+
+    const res = await post(payload({ id: "evt-s1", event: "track_published", track: { sid: "TR_1", type: "VIDEO", source: "SCREEN_SHARE" } }));
+
+    expect(res.status).toBe(200);
+    expect(await presence.getCurrent(USER)).toBe(CHANNEL);
+    expect(bus.published).toEqual([
+      expect.objectContaining({
+        eventId: "evt-s1",
+        type: "voice.stream_started",
+        payload: { serverId: SERVER, channelId: CHANNEL, userId: USER, name: "Ana", avatarUrl: "http://x/a.png" },
+      }),
+    ]);
+  });
+
+  it("track_unpublished de pantalla publica voice.stream_stopped (CA2)", async () => {
+    const { presence, bus, post } = setup();
+    await presence.setCurrent(USER, CHANNEL);
+
+    await post(payload({ id: "evt-s2", event: "track_unpublished", track: { sid: "TR_1", type: "VIDEO", source: "SCREEN_SHARE" } }));
+
+    expect(await presence.getCurrent(USER)).toBe(CHANNEL);
+    expect(bus.published[0].type).toBe("voice.stream_stopped");
+  });
+
+  it("las pistas que no son de pantalla (microfono, audio de la pantalla) se ignoran", async () => {
+    const { bus, post } = setup();
+    await post(payload({ id: "evt-s3", event: "track_published", track: { sid: "TR_2", type: "AUDIO", source: "MICROPHONE" } }));
+    await post(payload({ id: "evt-s4", event: "track_published", track: { sid: "TR_3", type: "AUDIO", source: "SCREEN_SHARE_AUDIO" } }));
+    expect(bus.published).toHaveLength(0);
+  });
+
   it("idempotencia: el mismo webhook entregado dos veces publica UN solo evento", async () => {
     const { bus, post } = setup();
     const body = payload();
@@ -132,7 +166,7 @@ describe("POST /voice/webhooks/livekit", () => {
     void post;
   });
 
-  it("ignora salas que no son de voz y eventos irrelevantes (room_started, track_published)", async () => {
+  it("ignora salas que no son de voz y eventos irrelevantes (room_started, track_published sin pista)", async () => {
     const { bus, post } = setup();
     await post(payload({ id: "e-a", room: { name: "otra-sala" } }));
     await post(payload({ id: "e-b", event: "room_started" }));

@@ -144,6 +144,20 @@ describe("deltas en tiempo real (SCRUM-24 CA2)", () => {
     expect(await left).toMatchObject({ channelId: CHANNEL, userId: "u-x" });
   });
 
+  it("recibe voice:stream_started y voice:stream_stopped (compartir pantalla)", async () => {
+    const c = client();
+    await connected(c);
+    await subscribe(c, [CHANNEL]);
+
+    const started = nextEvent(c, "voice:stream_started");
+    await bus.publish(event("voice.stream_started"));
+    expect(await started).toMatchObject({ channelId: CHANNEL, userId: "u-x" });
+
+    const stopped = nextEvent(c, "voice:stream_stopped");
+    await bus.publish(event("voice.stream_stopped"));
+    expect(await stopped).toMatchObject({ channelId: CHANNEL, userId: "u-x" });
+  });
+
   it("NO recibe eventos de canales a los que no se suscribio ni de los que fue denegado", async () => {
     membership.access = new ForbiddenError("no");
     const c = client();

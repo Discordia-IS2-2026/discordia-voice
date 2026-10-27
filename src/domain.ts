@@ -12,6 +12,8 @@ export interface VoiceParticipant {
   name: string;
   avatarUrl: string | null;
   muted: boolean;
+  //Esta compartiendo pantalla (tiene publicada una pista SCREEN_SHARE)
+  streaming: boolean;
   joinedAt: string; // ISO-8601
 }
 

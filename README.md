@@ -20,15 +20,15 @@ cliente ──REST /voice/...──► gateway ──► voice ──► servers
 |---|---|
 | `POST /voice/channels/:id/` | Valida acceso, desconecta del canal anterior (CA3), devuelve `{ url, token }` |
 | `POST /voice/channels/:id/leave`| Desconecta al usuario del SFU. Idempotente (204) |
-| `GET /voice/channels/:id/participants` | Snapshot: nombre, avatar y `muted` |
-| Socket.IO `/voice-socket` | `presence:subscribe` (ack = snapshot) → `voice:joined` / `voice:left` |
+| `GET /voice/channels/:id/participants` | Snapshot: nombre, avatar, `muted` y `streaming` |
+| Socket.IO `/voice-socket` | `presence:subscribe` (ack = snapshot) → `voice:joined` / `voice:left` / `voice:stream_started` / `voice:stream_stopped` |
 | `POST /voice/webhooks/livekit` | Lo llama LiveKit (firma). **No** pasa por el gateway |
 | `GET /livez`, `GET /readyz` | Vivo / listo (Redis + LiveKit + RabbitMQ) |
 
 El **mute** lo hace el cliente con LiveKit; el estado se propaga a los demás por el propio SFU.
 
 ## Eventos
-Publica `voice.joined` y `voice.left` en el exchange `discordia.voice`. Consume de
+Publica `voice.joined`, `voice.left`, `voice.stream_started` y `voice.stream_stopped` en el exchange `discordia.voice`. Consume de
 `discordia.servers`: `membership.revoked`, `member.banned`, `channel.deleted`, `server.deleted`,
 `server.suspended` (los últimos tres: payload a confirmar con D). Los consumidores son idempotentes.
 

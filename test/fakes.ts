@@ -61,6 +61,6 @@ export class FakeRooms implements VoiceRooms {
   }
   addParticipant(room: string, p: Partial<VoiceParticipant> & { userId: string }, metadata: RoomMetadata | null = null) {
     if (!this.rooms.has(room)) this.rooms.set(room, { metadata, participants: new Map() });
-    this.rooms.get(room)!.participants.set(p.userId, { name: "Ana", avatarUrl: null, muted: false, joinedAt: new Date().toISOString(), ...p });
+    this.rooms.get(room)!.participants.set(p.userId, { name: "Ana", avatarUrl: null, muted: false, streaming: false, joinedAt: new Date().toISOString(), ...p });
   }
 }
