@@ -12,7 +12,7 @@ describe("LiveKitRooms.issueToken", () => {
     expect(claims.name).toBe("Ana");
     expect(JSON.parse(claims.metadata)).toEqual({ avatarUrl: "http://x/a.png" });
     expect(claims.video).toMatchObject({ room: "voice:abc", roomJoin: true, canSubscribe: true, canPublish: true, canPublishData: false });
-    expect(claims.video.canPublishSources).toEqual(["microphone", "screen_share", "screen_share_audio"]);
+    expect(claims.video.canPublishSources).toEqual(["microphone", "camera", "screen_share", "screen_share_audio"]);
     // el token solo sirve para conectarse: expira rapido
     expect(claims.exp! - claims.nbf!).toBeLessThanOrEqual(300);
   });
