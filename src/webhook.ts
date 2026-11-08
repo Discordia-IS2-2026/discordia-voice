@@ -3,7 +3,8 @@ import express from "express";
 import { TrackSource, WebhookEvent, WebhookReceiver } from "livekit-server-sdk";
 import type { Logger } from "pino";
 import { config } from "./config";
-import { channelIdFromRoom, parseRoomMetadata } from "./domain";
+import { callIdFromRoom, channelIdFromRoom, parseRoomMetadata } from "./domain";
+import type { CallService } from "./call-service";
 import { EventBus, VoiceEvent, VoiceEventType } from "./events";
 import { asyncHandler } from "./http";
 import { rootLogger } from "./logger";
@@ -34,6 +35,8 @@ export class WebhookProcessor {
   constructor(
     private readonly presence: PresenceStore,
     private readonly bus: EventBus,
+    //Opcional: sin el, las salas de llamadas (dm:<id>) se ignoran como cualquier otra sala ajena.
+    private readonly calls: Pick<CallService, "onParticipantLeft" | "onRoomFinished"> | null = null,
     private readonly log: Logger = rootLogger.child({ module: "webhook" })
   ) {}
 
@@ -41,6 +44,22 @@ export class WebhookProcessor {
   //irrelevante o duplicado). Lanza si no pudo publicar: el webhook responde 5xx y
   //LiveKit reintenta; por eso el eventId (= id del webhook) es estable.
   async handle(event: WebhookEvent): Promise<boolean> {
+    //Salas de llamadas privadas: no son canales, no generan eventos de presencia. Solo importa
+    //cuando alguien se va (corta, cierra la pestaña, pierde la red) o la sala se cierra.
+    const callId = event.room ? callIdFromRoom(event.room.name) : null;
+    if (callId) {
+      if (!this.calls) return false;
+      if (event.event === "participant_left" && event.participant?.identity) {
+        await this.calls.onParticipantLeft(callId, event.participant.identity);
+        return true;
+      }
+      if (event.event === "room_finished") {
+        await this.calls.onRoomFinished(callId);
+        return true;
+      }
+      return false;
+    }
+
     const type = voiceEventType(event);
     if (!type) return false;
 

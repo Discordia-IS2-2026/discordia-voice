@@ -67,3 +67,12 @@ Comportamiento de voz: la acción es idempotente (si la persona ya no está en l
 
 `eventId` = id del webhook de LiveKit (estable ante reintentos). Consumidores posibles: notificaciones (E).
 
+
+## 5. Eventos de llamadas privadas (mismo exchange, routing key `call.*`)
+| Evento | Destinatarios (`to`) | Payload |
+|---|---|---|
+| `call.incoming` | destinatario | `{ callId, conversationId, callerId, calleeId, caller:{name,avatarUrl}, expiresAt }` |
+| `call.accepted` | ambos | `{ …, answeredAt }` |
+| `call.ended` | ambos | `{ …, reason, endedBy, endedAt }` |
+
+Llevan `to: string[]` (userIds a los que cada instancia empuja el evento por su socket). Los consumidores que solo quieran presencia siguen bindeando `voice.*`.

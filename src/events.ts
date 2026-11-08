@@ -18,10 +18,46 @@ export interface VoiceEvent {
   payload: VoiceEventPayload;
 }
 
-export type VoiceEventHandler = (event: VoiceEvent) => void | Promise<void>;
+//Eventos de llamadas privadas (mismo exchange, routing key "call.*"). A diferencia de los
+//de presencia, tienen destinatarios concretos (`to`): son los userId a los que hay que
+//empujarselos por socket, sin importar que instancia los reciba.
+//- call.incoming: alguien te esta llamando (solo al destinatario)
+//- call.accepted: el destinatario atendio (a ambos; los demas dispositivos del destinatario cierran su aviso)
+//- call.ended:    la llamada termino, con su motivo (a ambos)
+export type CallEventType = "call.incoming" | "call.accepted" | "call.ended";
+
+export interface CallEventPayload {
+  callId: string;
+  conversationId: string;
+  callerId: string;
+  calleeId: string;
+  //call.incoming
+  caller?: { name: string; avatarUrl: string | null };
+  expiresAt?: string;
+  //call.accepted
+  answeredAt?: string;
+  //call.ended
+  reason?: string;
+  endedBy?: string | null;
+  endedAt?: string;
+}
+
+export interface CallEvent {
+  eventId: string;
+  type: CallEventType;
+  occurredAt: string; // ISO-8601
+  to: string[];
+  payload: CallEventPayload;
+}
+
+export type BusEvent = VoiceEvent | CallEvent;
+
+export const isCallEvent = (event: BusEvent): event is CallEvent => event.type.startsWith("call.");
+
+export type VoiceEventHandler = (event: BusEvent) => void | Promise<void>;
 
 export interface EventBus {
-  publish(event: VoiceEvent): Promise<void>;
+  publish(event: BusEvent): Promise<void>;
   //Cada instancia recibe todos los eventos de voz: asi puede empujarlos a sus
   //propios clientes conectados aunque el evento haya nacido en otra instancia
   subscribe(handler: VoiceEventHandler): Promise<void>;
@@ -30,16 +66,19 @@ export interface EventBus {
 }
 
 export class InMemoryEventBus implements EventBus {
+  //Solo los de presencia (los existentes); los de llamadas van aparte para no mezclar.
   published: VoiceEvent[] = [];
+  publishedCalls: CallEvent[] = [];
   private handlers: VoiceEventHandler[] = [];
   failNextPublish = false;
 
-  async publish(event: VoiceEvent) {
+  async publish(event: BusEvent) {
     if (this.failNextPublish) {
       this.failNextPublish = false;
       throw new Error("broker no disponible");
     }
-    this.published.push(event);
+    if (isCallEvent(event)) this.publishedCalls.push(event);
+    else this.published.push(event);
     for (const handler of this.handlers) await handler(event);
   }
   async subscribe(handler: VoiceEventHandler) {

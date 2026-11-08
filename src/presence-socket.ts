@@ -5,7 +5,7 @@ import { tokensMatch } from "./internal-auth";
 import { config } from "./config";
 import { UUID_RE, VoiceParticipant } from "./domain";
 import { HttpError } from "./errors";
-import { EventBus, VoiceEvent } from "./events";
+import { BusEvent, EventBus, isCallEvent } from "./events";
 import { loggerFor } from "./logger";
 import type { VoiceService } from "./voice-service";
 
@@ -15,8 +15,12 @@ export const SOCKET_PATH = "/voice-socket";
 const MAX_CHANNELS_PER_SUBSCRIBE = 50;
 const AUTHORIZE_CONCURRENCY = 5;
 export const channelRoom = (channelId: string) => `voice:channel:${channelId}`;
-//Nombre del evento de socket para cada evento del bus ("voice.joined" -> "voice:joined").
-const socketEventName = (type: VoiceEvent["type"]) => type.replace(".", ":");
+//Room personal: todos los sockets (pestañas, dispositivos) de un usuario. Por aca llegan las
+//llamadas privadas, que van dirigidas a una persona y no a un canal.
+export const userRoom = (userId: string) => `voice:user:${userId}`;
+//Nombre del evento de socket para cada evento del bus ("voice.joined" -> "voice:joined",
+//"call.incoming" -> "call:incoming").
+const socketEventName = (type: BusEvent["type"]) => type.replace(".", ":");
 
 export interface SubscribeAck {
   //Snapshot actual de cada canal autorizado: es la "verdad" a la que el cliente
@@ -47,6 +51,8 @@ async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T) => Promis
 //cliente -> presence:subscribe {channelIds}   (ack = snapshot)
 //servidor -> voice:joined / voice:left        (deltas)
 //           voice:stream_started / voice:stream_stopped (empezo/dejo de compartir pantalla)
+//Llamadas privadas: al conectar, el socket entra solo a su room personal y recibe
+//call:incoming / call:accepted / call:ended (ver call-service.ts). No hay que suscribirse.
 //Al reconectar, el cliente vuelve a suscribirse y el snapshot corrige lo perdido.
 export class PresenceSocket {
   private io: IOServer | null = null;
@@ -91,6 +97,9 @@ export class PresenceSocket {
   private onConnection(socket: Socket): void {
     const userId = socket.data.userId as string;
     log.debug({ socketId: socket.id }, "cliente de presencia conectado");
+    //Sincrono a proposito: antes de atender cualquier mensaje el socket ya esta en su room
+    //personal, asi no se pierde una llamada que entra justo al conectar.
+    void socket.join(userRoom(userId));
 
     socket.on("presence:subscribe", async (msg: unknown, ack?: (res: SubscribeAck | { error: string }) => void) => {
       const reply = typeof ack === "function" ? ack : () => undefined;
@@ -121,7 +130,14 @@ export class PresenceSocket {
     });
   }
 
-  private broadcast(event: VoiceEvent): void {
+  private broadcast(event: BusEvent): void {
+    if (isCallEvent(event)) {
+      //Se empuja a los sockets de CADA destinatario que viven en esta instancia: el evento nacio
+      //en la instancia que atendio el pedido HTTP, pero el socket del otro usuario puede estar en otra.
+      const body = { eventId: event.eventId, occurredAt: event.occurredAt, ...event.payload };
+      for (const userId of new Set(event.to)) this.io?.to(userRoom(userId)).emit(socketEventName(event.type), body);
+      return;
+    }
     this.io?.to(channelRoom(event.payload.channelId)).emit(socketEventName(event.type), {
       eventId: event.eventId,
       occurredAt: event.occurredAt,

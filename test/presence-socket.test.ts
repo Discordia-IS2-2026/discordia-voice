@@ -187,3 +187,29 @@ describe("deltas en tiempo real (SCRUM-24 CA2)", () => {
     expect(got).not.toHaveBeenCalled();
   });
 });
+
+describe("eventos de llamadas (call.*)", () => {
+  const OTHER = "99999999-9999-4999-8999-999999999999";
+  const callEvent = (to: string[]) => ({
+    eventId: "c1", type: "call.incoming" as const, occurredAt: new Date().toISOString(), to,
+    payload: { callId: "k", conversationId: "v", callerId: OTHER, calleeId: USER, caller: { name: "Ana", avatarUrl: null } },
+  });
+
+  it("entrega call:incoming solo al usuario destinatario (en todos sus dispositivos)", async () => {
+    const mine1 = client({ token: token(USER) });
+    const mine2 = client({ token: token(USER) });
+    const other = client({ token: token(OTHER) });
+    await Promise.all([connected(mine1), connected(mine2), connected(other)]);
+    const got = [nextEvent(mine1, "call:incoming"), nextEvent(mine2, "call:incoming")];
+    let leaked = false;
+    other.on("call:incoming", () => (leaked = true));
+
+    await bus.publish(callEvent([USER]));
+
+    const [a, b] = await Promise.all(got);
+    expect(a).toMatchObject({ eventId: "c1", callId: "k", caller: { name: "Ana" } });
+    expect(b).toMatchObject({ callId: "k" });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(leaked).toBe(false);
+  });
+});

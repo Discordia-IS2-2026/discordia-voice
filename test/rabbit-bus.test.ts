@@ -41,6 +41,28 @@ const event: VoiceEvent = {
 };
 const flush = () => new Promise((r) => setTimeout(r, 20));
 
+describe("RabbitEventBus: llamadas", () => {
+  it("bindea call.* y publica/entrega eventos de llamada; descarta los sin destinatarios", async () => {
+    Object.assign(state, { consumeCb: null, published: [], bindings: [], onClose: null, queues: 0 });
+    const bus = new RabbitEventBus("amqp://x", "discordia.voice");
+    bus.start();
+    await flush();
+
+    const handler = jest.fn();
+    await bus.subscribe(handler);
+    expect(state.bindings.some((b) => (b as unknown[])[2] === "call.*")).toBe(true);
+    const ev = { eventId: "c", type: "call.ended" as const, occurredAt: new Date().toISOString(), to: ["u1"], payload: { callId: "k", conversationId: "v", callerId: "a", calleeId: "b", reason: "hangup" } };
+    await bus.publish(ev);
+    expect(state.published).toEqual([{ key: "call.ended", body: ev }]);
+
+    const deliver = (body: unknown) => state.consumeCb!({ content: Buffer.from(JSON.stringify(body)) });
+    deliver(ev);
+    deliver({ ...ev, to: undefined });
+    await flush();
+    expect(handler).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("RabbitEventBus", () => {
   beforeEach(() => {
     Object.assign(state, { consumeCb: null, published: [], bindings: [], onClose: null, queues: 0 });

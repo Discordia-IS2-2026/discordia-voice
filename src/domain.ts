@@ -7,6 +7,13 @@ export const roomName = (channelId: string) => `${ROOM_PREFIX}${channelId}`;
 export const channelIdFromRoom = (room: string): string | null =>
   room.startsWith(ROOM_PREFIX) && UUID_RE.test(room.slice(ROOM_PREFIX.length)) ? room.slice(ROOM_PREFIX.length) : null;
 
+//Llamadas privadas 1 a 1: una sala de LiveKit por llamada, con otro prefijo para que nunca
+//se confunda con la sala de un canal de voz (los webhooks se rutean por este prefijo).
+const CALL_ROOM_PREFIX = "dm:";
+export const callRoomName = (callId: string) => `${CALL_ROOM_PREFIX}${callId}`;
+export const callIdFromRoom = (room: string): string | null =>
+  room.startsWith(CALL_ROOM_PREFIX) && UUID_RE.test(room.slice(CALL_ROOM_PREFIX.length)) ? room.slice(CALL_ROOM_PREFIX.length) : null;
+
 export interface VoiceParticipant {
   userId: string;
   name: string;
@@ -22,6 +29,13 @@ export interface VoiceParticipant {
 export interface RoomMetadata {
   serverId: string | null;
   channelId: string;
+}
+
+//Metadata de la sala de una llamada privada. No tiene serverId: las llamadas no pertenecen a ningun servidor,
+//asi que los eventos de servers (ban, suspension) nunca las tocan.
+export interface CallRoomMetadata {
+  kind: "call";
+  callId: string;
 }
 
 export const parseRoomMetadata = (raw: string | undefined): RoomMetadata | null => {

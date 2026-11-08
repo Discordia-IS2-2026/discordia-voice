@@ -1,6 +1,6 @@
 import { ChannelAccess, MembershipClient } from "../src/clients/membership";
 import { Profile, ProfileClient } from "../src/clients/profile";
-import { RoomMetadata, VoiceParticipant } from "../src/domain";
+import { CallRoomMetadata, RoomMetadata, VoiceParticipant } from "../src/domain";
 import { IssueTokenParams, VoiceRooms } from "../src/livekit";
 
 export const CHANNEL = "11111111-1111-4111-8111-111111111111";
@@ -26,14 +26,14 @@ export class FakeProfiles implements ProfileClient {
 }
 
 export class FakeRooms implements VoiceRooms {
-  rooms = new Map<string, { metadata: RoomMetadata | null; participants: Map<string, VoiceParticipant> }>();
+  rooms = new Map<string, { metadata: RoomMetadata | CallRoomMetadata | null; participants: Map<string, VoiceParticipant> }>();
   removed: { room: string; identity: string }[] = [];
   deleted: string[] = [];
   issued: IssueTokenParams[] = [];
   failEnsure = false;
   failRemove = false;
 
-  async ensureRoom(name: string, metadata: RoomMetadata) {
+  async ensureRoom(name: string, metadata: RoomMetadata | CallRoomMetadata) {
     if (this.failEnsure) throw new Error("livekit down");
     if (!this.rooms.has(name)) this.rooms.set(name, { metadata, participants: new Map() });
   }
@@ -50,7 +50,7 @@ export class FakeRooms implements VoiceRooms {
     return [...(this.rooms.get(room)?.participants.values() ?? [])];
   }
   async listRooms() {
-    return [...this.rooms.entries()].map(([name, r]) => ({ name, metadata: r.metadata }));
+    return [...this.rooms.entries()].map(([name, r]) => ({ name, metadata: r.metadata as RoomMetadata | null }));
   }
   async deleteRoom(room: string) {
     this.deleted.push(room);
@@ -62,5 +62,21 @@ export class FakeRooms implements VoiceRooms {
   addParticipant(room: string, p: Partial<VoiceParticipant> & { userId: string }, metadata: RoomMetadata | null = null) {
     if (!this.rooms.has(room)) this.rooms.set(room, { metadata, participants: new Map() });
     this.rooms.get(room)!.participants.set(p.userId, { name: "Ana", avatarUrl: null, muted: false, streaming: false, joinedAt: new Date().toISOString(), ...p });
+  }
+}
+
+import type { DirectAccessClient } from "../src/clients/direct";
+
+export const PEER = "55555555-5555-4555-8555-555555555555";
+export const CONVERSATION = "66666666-6666-4666-8666-666666666666";
+
+export class FakeDirect implements DirectAccessClient {
+  peerId = PEER;
+  error: Error | null = null;
+  calls: { conversationId: string; userId: string }[] = [];
+  async resolvePeer(_token: string, conversationId: string, userId: string) {
+    this.calls.push({ conversationId, userId });
+    if (this.error) throw this.error;
+    return { peerId: userId === PEER ? USER : this.peerId };
   }
 }
