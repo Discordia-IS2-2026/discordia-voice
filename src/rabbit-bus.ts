@@ -2,15 +2,18 @@ import { randomUUID } from "crypto";
 import { connect } from "amqplib";
 import type { ConfirmChannel, ChannelModel, ConsumeMessage } from "amqplib";
 import { config } from "./config";
-import { EventBus, VoiceEvent, VoiceEventHandler } from "./events";
+import { BusEvent, EventBus, isCallEvent, VoiceEventHandler } from "./events";
 import { loggerFor } from "./logger";
 
 const log = loggerFor("rabbitmq");
 
-const parse = (msg: ConsumeMessage): VoiceEvent | null => {
+//Los eventos de llamada traen ademas la lista de destinatarios: sin ella no hay a quien avisar.
+const parse = (msg: ConsumeMessage): BusEvent | null => {
   try {
-    const event = JSON.parse(msg.content.toString("utf8")) as VoiceEvent;
-    return typeof event.eventId === "string" && typeof event.type === "string" && event.payload ? event : null;
+    const event = JSON.parse(msg.content.toString("utf8")) as BusEvent;
+    if (typeof event.eventId !== "string" || typeof event.type !== "string" || !event.payload) return null;
+    if (isCallEvent(event) && !(Array.isArray(event.to) && event.to.every((id) => typeof id === "string"))) return null;
+    return event;
   } catch {
     return null;
   }
@@ -84,6 +87,8 @@ export class RabbitEventBus implements EventBus {
     //de cada evento (fanout). Se borra sola cuando la instancia se desconecta.
     const { queue } = await channel.assertQueue(`voice.presence.${randomUUID()}`, { exclusive: true, autoDelete: true });
     await channel.bindQueue(queue, this.exchange, "voice.*");
+    //Llamadas privadas: cada instancia necesita saber de todas para avisar a sus propios sockets.
+    await channel.bindQueue(queue, this.exchange, "call.*");
     await channel.consume(queue, (msg) => {
       if (!msg) return;
       const event = parse(msg);
@@ -98,7 +103,7 @@ export class RabbitEventBus implements EventBus {
     });
   }
 
-  async publish(event: VoiceEvent): Promise<void> {
+  async publish(event: BusEvent): Promise<void> {
     const channel = this.channel;
     if (!channel) throw new Error("RabbitMQ no disponible");
     await new Promise<void>((resolve, reject) => {

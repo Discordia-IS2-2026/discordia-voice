@@ -188,3 +188,31 @@ describe("WebhookProcessor.handle", () => {
     expect(await processor.handle(ev)).toBe(false);
   });
 });
+
+describe("salas de llamadas (dm:<id>)", () => {
+  const callId = "88888888-8888-4888-8888-888888888888";
+  const dm = (event: string, over: Record<string, unknown> = {}) =>
+    ({ id: `d-${event}`, event, createdAt: "1700000000", room: { name: `dm:${callId}` }, participant: { identity: USER, name: "Ana" }, ...over }) as unknown as WebhookEvent;
+
+  it("participant_left avisa al servicio de llamadas y NO genera eventos de presencia", async () => {
+    const bus = new InMemoryEventBus();
+    const calls = { onParticipantLeft: jest.fn(), onRoomFinished: jest.fn() };
+    const processor = new WebhookProcessor(new InMemoryPresenceStore(), bus, calls);
+    expect(await processor.handle(dm("participant_left"))).toBe(true);
+    expect(calls.onParticipantLeft).toHaveBeenCalledWith(callId, USER);
+    expect(bus.published).toHaveLength(0);
+  });
+
+  it("room_finished avisa a llamadas; participant_joined se ignora", async () => {
+    const calls = { onParticipantLeft: jest.fn(), onRoomFinished: jest.fn() };
+    const processor = new WebhookProcessor(new InMemoryPresenceStore(), new InMemoryEventBus(), calls);
+    await processor.handle(dm("room_finished", { participant: undefined }));
+    expect(calls.onRoomFinished).toHaveBeenCalledWith(callId);
+    expect(await processor.handle(dm("participant_joined"))).toBe(false);
+  });
+
+  it("sin servicio de llamadas la sala se ignora sin romper", async () => {
+    const processor = new WebhookProcessor(new InMemoryPresenceStore(), new InMemoryEventBus());
+    expect(await processor.handle(dm("participant_left"))).toBe(false);
+  });
+});

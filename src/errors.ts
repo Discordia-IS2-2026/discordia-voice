@@ -36,3 +36,8 @@ export class UpstreamUnavailableError extends HttpError {
     super(503, message, "upstream_unavailable");
   }
 }
+export class ConflictError extends HttpError {
+  constructor(message: string, code = "conflict") {
+    super(409, message, code);
+  }
+}
