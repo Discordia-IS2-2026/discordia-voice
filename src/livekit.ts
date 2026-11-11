@@ -10,8 +10,8 @@ export interface IssueTokenParams {
   identity: string;
   name: string;
   avatarUrl: string | null;
-  //Que puede publicar quien se conecta. Por defecto lo de un canal de voz (microfono, camara y
-  //pantalla); una llamada privada es solo de voz y pide unicamente el microfono.
+  //Que puede publicar quien se conecta. Por defecto lo de un canal de voz; las llamadas privadas
+  //tambien pueden limitarse indicando sus fuentes permitidas.
   sources?: TrackSource[];
 }
 

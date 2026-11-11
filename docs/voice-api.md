@@ -33,7 +33,7 @@ Auth y formato de errores iguales a los de arriba. Estados: `ringing → active 
 
 `call`: `{ id, conversationId, callerId, calleeId, status, createdAt, expiresAt, answeredAt, endedAt, endReason, endedBy, caller:{name,avatarUrl} }`.
 `endReason`: `rejected` · `missed` (nadie atendió en `CALL_RING_TIMEOUT_SECONDS`) · `cancelled` · `hangup` · `disconnected` · `error`.
-El token de una llamada solo permite publicar micrófono. La autorización (la conversación es tuya, no hay bloqueo) la resuelve `discordia-messaging` por el gateway con tu JWT y **falla cerrada**.
+El token de una llamada permite publicar micrófono, cámara y pantalla compartida (incluido el audio de la pantalla). La autorización (la conversación es tuya, no hay bloqueo) la resuelve `discordia-messaging` por el gateway con tu JWT y **falla cerrada**.
 
 **Socket** (`/voice-socket`, el mismo): cada conexión entra a una sala personal y recibe, sin suscribirse a nada:
 `call:incoming {eventId,occurredAt,callId,conversationId,callerId,calleeId,caller,expiresAt}` (solo el destinatario),
