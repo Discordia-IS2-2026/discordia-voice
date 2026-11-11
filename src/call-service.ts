@@ -22,8 +22,8 @@ export interface CallServiceDeps {
   log?: Logger;
 }
 
-//Una llamada solo transmite audio: el token no permite camara ni pantalla.
-const CALL_SOURCES = [TrackSource.MICROPHONE];
+//Los participantes de una llamada pueden publicar audio, video y pantalla compartida.
+const CALL_SOURCES = [TrackSource.MICROPHONE, TrackSource.CAMERA, TrackSource.SCREEN_SHARE, TrackSource.SCREEN_SHARE_AUDIO];
 //Cuanto queda guardada una llamada terminada: los pedidos tardios (doble click, reintento) siguen siendo idempotentes.
 const RETENTION_SECONDS = 600;
 

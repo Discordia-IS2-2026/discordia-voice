@@ -28,7 +28,7 @@ cliente ──REST /voice/...──► gateway ──► voice ──► servers
 El **mute** lo hace el cliente con LiveKit; el estado se propaga a los demás por el propio SFU.
 
 ## Llamadas privadas
-Llamadas 1 a 1 desde una conversación directa: `POST /voice/calls`, `accept`, `reject`, `end`, `access`, `GET /voice/calls/current`; eventos `call.*` por el socket (sala personal por usuario) y el exchange. Estado en Redis (scripts Lua atómicos), timeout por barrido en cada instancia, sala LiveKit `dm:<callId>` solo-audio. Detalle en `docs/voice-api.md` y `docs/voice-events.md`.
+Llamadas 1 a 1 desde una conversación directa: `POST /voice/calls`, `accept`, `reject`, `end`, `access`, `GET /voice/calls/current`; eventos `call.*` por el socket (sala personal por usuario) y el exchange. Estado en Redis (scripts Lua atómicos), timeout por barrido en cada instancia, sala LiveKit `dm:<callId>` con audio, cámara y pantalla compartida. Detalle en `docs/voice-api.md` y `docs/voice-events.md`.
 
 ## Eventos
 Publica `voice.joined`, `voice.left`, `voice.stream_started` y `voice.stream_stopped` en el exchange `discordia.voice`. Consume de

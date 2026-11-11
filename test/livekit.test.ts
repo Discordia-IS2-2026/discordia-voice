@@ -16,6 +16,20 @@ describe("LiveKitRooms.issueToken", () => {
     // el token solo sirve para conectarse: expira rapido
     expect(claims.exp! - claims.nbf!).toBeLessThanOrEqual(300);
   });
+
+  it("limita las fuentes publicables a las especificadas para una llamada privada", async () => {
+    const raw = await new LiveKitRooms().issueToken({
+      room: "dm:call-1",
+      identity: "user-1",
+      name: "Ana",
+      avatarUrl: null,
+      sources: [TrackSource.MICROPHONE, TrackSource.CAMERA, TrackSource.SCREEN_SHARE, TrackSource.SCREEN_SHARE_AUDIO],
+    });
+    const claims = jwt.verify(raw, "devsecret-devsecret-devsecret-0123456789") as jwt.JwtPayload;
+
+    expect(claims.video.room).toBe("dm:call-1");
+    expect(claims.video.canPublishSources).toEqual(["microphone", "camera", "screen_share", "screen_share_audio"]);
+  });
 });
 
 describe("participantFromInfo", () => {
