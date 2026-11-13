@@ -18,6 +18,11 @@ jobs:
           node-version: "20"
           cache: "npm"
 
+      - name: Instalar Redis para tests de integración
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes redis-server
+
       - name: Instalar dependencias
         run: npm ci
 

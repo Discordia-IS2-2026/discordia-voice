@@ -21,6 +21,24 @@ export const config = {
   usersServiceUrl: (process.env.USERS_SERVICE_URL ?? "http://localhost:8000").replace(/\/$/, ""),
   profileTimeoutMs: Number(process.env.PROFILE_TIMEOUT_MS ?? 1500),
 
+  //Llamadas privadas: voz le pregunta a messaging (via el gateway, con el JWT del propio usuario)
+  //si existe la conversacion directa y si hay un bloqueo. Asi no hace falta un endpoint interno
+  //nuevo ni duplicar las reglas de mensajes directos.
+  directApiUrl: (process.env.DIRECT_API_URL ?? "http://localhost:3000").replace(/\/$/, ""),
+  directTimeoutMs: Number(process.env.DIRECT_TIMEOUT_MS ?? 2000),
+  directMaxAttempts: Number(process.env.DIRECT_MAX_ATTEMPTS ?? 2),
+
+  calls: {
+    //Cuanto suena antes de darla por no atendida (CA3: "no responde").
+    ringTimeoutSeconds: Number(process.env.CALL_RING_TIMEOUT_SECONDS ?? 30),
+    //Tope de duracion: red de seguridad si se pierde el aviso de fin (la clave de Redis vence sola).
+    maxDurationSeconds: Number(process.env.CALL_MAX_DURATION_SECONDS ?? 4 * 3600),
+    //Cada cuanto cada instancia revisa las llamadas que vencieron sin respuesta.
+    sweepIntervalMs: Number(process.env.CALL_SWEEP_INTERVAL_MS ?? 5000),
+    //Una sala de llamada que queda vacia se cierra pronto.
+    roomEmptyTimeoutSeconds: Number(process.env.CALL_ROOM_EMPTY_TIMEOUT_SECONDS ?? 30),
+  },
+
   //Presencia: mapeo usuario -> canal actual. Es estado efimero (se reconstruye desde LiveKit)
   redisUrl: process.env.REDIS_URL ?? "redis://localhost:6379",
 

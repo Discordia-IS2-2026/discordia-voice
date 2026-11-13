@@ -144,6 +144,20 @@ describe("deltas en tiempo real (SCRUM-24 CA2)", () => {
     expect(await left).toMatchObject({ channelId: CHANNEL, userId: "u-x" });
   });
 
+  it("recibe voice:stream_started y voice:stream_stopped (compartir pantalla)", async () => {
+    const c = client();
+    await connected(c);
+    await subscribe(c, [CHANNEL]);
+
+    const started = nextEvent(c, "voice:stream_started");
+    await bus.publish(event("voice.stream_started"));
+    expect(await started).toMatchObject({ channelId: CHANNEL, userId: "u-x" });
+
+    const stopped = nextEvent(c, "voice:stream_stopped");
+    await bus.publish(event("voice.stream_stopped"));
+    expect(await stopped).toMatchObject({ channelId: CHANNEL, userId: "u-x" });
+  });
+
   it("NO recibe eventos de canales a los que no se suscribio ni de los que fue denegado", async () => {
     membership.access = new ForbiddenError("no");
     const c = client();
@@ -171,5 +185,31 @@ describe("deltas en tiempo real (SCRUM-24 CA2)", () => {
     await new Promise((r) => setTimeout(r, 100));
 
     expect(got).not.toHaveBeenCalled();
+  });
+});
+
+describe("eventos de llamadas (call.*)", () => {
+  const OTHER = "99999999-9999-4999-8999-999999999999";
+  const callEvent = (to: string[]) => ({
+    eventId: "c1", type: "call.incoming" as const, occurredAt: new Date().toISOString(), to,
+    payload: { callId: "k", conversationId: "v", callerId: OTHER, calleeId: USER, caller: { name: "Ana", avatarUrl: null } },
+  });
+
+  it("entrega call:incoming solo al usuario destinatario (en todos sus dispositivos)", async () => {
+    const mine1 = client({ token: token(USER) });
+    const mine2 = client({ token: token(USER) });
+    const other = client({ token: token(OTHER) });
+    await Promise.all([connected(mine1), connected(mine2), connected(other)]);
+    const got = [nextEvent(mine1, "call:incoming"), nextEvent(mine2, "call:incoming")];
+    let leaked = false;
+    other.on("call:incoming", () => (leaked = true));
+
+    await bus.publish(callEvent([USER]));
+
+    const [a, b] = await Promise.all(got);
+    expect(a).toMatchObject({ eventId: "c1", callId: "k", caller: { name: "Ana" } });
+    expect(b).toMatchObject({ callId: "k" });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(leaked).toBe(false);
   });
 });
