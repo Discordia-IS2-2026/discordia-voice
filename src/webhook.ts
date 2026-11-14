@@ -5,6 +5,7 @@ import type { Logger } from "pino";
 import { config } from "./config";
 import { callIdFromRoom, channelIdFromRoom, parseRoomMetadata } from "./domain";
 import type { CallService } from "./call-service";
+import type { MemberTimeoutEnforcer } from "./member-timeouts";
 import { EventBus, VoiceEvent, VoiceEventType } from "./events";
 import { asyncHandler } from "./http";
 import { rootLogger } from "./logger";
@@ -37,6 +38,8 @@ export class WebhookProcessor {
     private readonly bus: EventBus,
     //Opcional: sin el, las salas de llamadas (dm:<id>) se ignoran como cualquier otra sala ajena.
     private readonly calls: Pick<CallService, "onParticipantLeft" | "onRoomFinished"> | null = null,
+    //Opcional: sin el, no se revisa el aislamiento temporal al entrar.
+    private readonly timeouts: Pick<MemberTimeoutEnforcer, "applyInRoom"> | null = null,
     private readonly log: Logger = rootLogger.child({ module: "webhook" })
   ) {}
 
@@ -104,7 +107,24 @@ export class WebhookProcessor {
       throw err;
     }
     this.log.info({ type: voiceEvent.type, channelId, eventId: event.id }, "evento de voz procesado");
+    if (type === "voice.joined" && event.room) await this.enforceTimeout(event.room.name, info.identity, info.permission?.canPublish);
     return true;
+  }
+
+  //Hueco del token: un token pedido justo antes de que lo aislen trae canPublish: true, y si
+  //entra despues de que se proceso member.timeout.updated nadie le cortaria el microfono
+  //(y al reves: un token de oyente usado despues de que vencio). Al entrar se consulta el
+  //estado vigente y se corrige el permiso si no coincide.
+  //Best effort: si servers o LiveKit fallan solo se loguea. Lanzar haria que LiveKit
+  //reintente el webhook, pero el evento ya esta marcado como procesado y no se repetiria;
+  //y bloquear la presencia por esto seria peor. El proximo member.timeout.* lo corrige.
+  private async enforceTimeout(room: string, userId: string, currentCanPublish: boolean | undefined): Promise<void> {
+    if (!this.timeouts) return;
+    try {
+      await this.timeouts.applyInRoom(room, userId, { currentCanPublish });
+    } catch (err) {
+      this.log.warn({ err, room }, "no se pudo verificar el aislamiento al entrar a voz");
+    }
   }
 }
 

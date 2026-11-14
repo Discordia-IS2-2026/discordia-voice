@@ -30,8 +30,11 @@ export class FakeRooms implements VoiceRooms {
   removed: { room: string; identity: string }[] = [];
   deleted: string[] = [];
   issued: IssueTokenParams[] = [];
+  //Llamadas a setChannelPublishPermission que encontraron al participante.
+  permissions: { room: string; identity: string; canPublish: boolean }[] = [];
   failEnsure = false;
   failRemove = false;
+  failPermission = false;
 
   async ensureRoom(name: string, metadata: RoomMetadata | CallRoomMetadata) {
     if (this.failEnsure) throw new Error("livekit down");
@@ -45,6 +48,12 @@ export class FakeRooms implements VoiceRooms {
     if (this.failRemove) throw new Error("livekit down");
     this.removed.push({ room, identity });
     this.rooms.get(room)?.participants.delete(identity);
+  }
+  async setChannelPublishPermission(room: string, identity: string, canPublish: boolean) {
+    if (this.failPermission) throw new Error("livekit down");
+    if (!this.rooms.get(room)?.participants.has(identity)) return false;
+    this.permissions.push({ room, identity, canPublish });
+    return true;
   }
   async listParticipants(room: string) {
     return [...(this.rooms.get(room)?.participants.values() ?? [])];

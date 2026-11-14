@@ -11,7 +11,15 @@ export interface ChannelAccess {
   serverId: string | null;
   channelType: ChannelType | null;
   permissions: string[] | null;
+  //Fin del aislamiento temporal vigente (ISO 8601). Servers solo lo manda mientras dura:
+  //el miembro conserva CONNECT_VOICE (entra como oyente) pero no puede publicar audio.
+  //Voz no compara fechas: el vencimiento y el levantamiento los decide servers en cada consulta.
+  timedOutUntil?: string | null;
 }
+
+//Solo aparece si servers lo manda con una fecha valida (ausente = no aislado).
+const parseTimedOutUntil = (value: unknown): { timedOutUntil?: string } =>
+  typeof value === "string" && !Number.isNaN(Date.parse(value)) ? { timedOutUntil: value } : {};
 
 export interface MembershipClient {
   check(channelId: string, userId: string, traceId?: string): Promise<ChannelAccess>;
@@ -99,6 +107,7 @@ export class HttpMembershipClient implements MembershipClient {
       serverId: typeof body.serverId === "string" ? body.serverId : null,
       channelType: type === "VOICE" || type === "TEXT" ? type : null,
       permissions: Array.isArray(body.permissions) ? body.permissions.filter((p): p is string => typeof p === "string") : null,
+      ...parseTimedOutUntil(body.timedOutUntil),
     };
   }
 }
