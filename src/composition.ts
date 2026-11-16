@@ -4,6 +4,7 @@ import { HttpMembershipClient } from "./clients/membership";
 import { HttpProfileClient } from "./clients/profile";
 import { PresenceSocket } from "./presence-socket";
 import { ServerEventsConsumer, ServerEventsHandler } from "./server-events";
+import { MemberTimeoutEnforcer } from "./member-timeouts";
 import { requireInternalToken } from "./internal-auth";
 import { LiveKitRooms } from "./livekit";
 import { RabbitEventBus } from "./rabbit-bus";
@@ -24,13 +25,16 @@ export function buildRuntime() {
   const rooms = new LiveKitRooms();
   const bus = new RabbitEventBus();
   bus.start();
+  const membership = new HttpMembershipClient({
+    baseUrl: config.serversServiceUrl,
+    internalToken: config.internalServiceToken,
+    timeoutMs: config.membership.timeoutMs,
+    maxAttempts: config.membership.maxAttempts,
+  });
+  //Aislamiento temporal: lo usan el consumer de servers y el webhook de LiveKit.
+  const timeouts = new MemberTimeoutEnforcer(rooms, membership);
   const service = new VoiceService({
-    membership: new HttpMembershipClient({
-      baseUrl: config.serversServiceUrl,
-      internalToken: config.internalServiceToken,
-      timeoutMs: config.membership.timeoutMs,
-      maxAttempts: config.membership.maxAttempts,
-    }),
+    membership,
     profiles: new HttpProfileClient(config.usersServiceUrl, config.profileTimeoutMs),
     rooms,
     presence,
@@ -66,9 +70,9 @@ export function buildRuntime() {
     },
   ];
 
-  const webhooks = new WebhookProcessor(presence, bus, calls);
+  const webhooks = new WebhookProcessor(presence, bus, calls, timeouts);
   const presenceSocket = new PresenceSocket(service, bus);
-  const serverEvents = new ServerEventsConsumer(new ServerEventsHandler(rooms, presence));
+  const serverEvents = new ServerEventsConsumer(new ServerEventsHandler(rooms, presence, timeouts));
   serverEvents.start();
 
   const routes = (app: Express) => {
