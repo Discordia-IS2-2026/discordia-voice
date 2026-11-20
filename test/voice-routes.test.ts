@@ -21,6 +21,9 @@ function setup() {
   return { membership, profiles, rooms, presence, app };
 }
 const auth = () => ({ Authorization: `Bearer ${token()}` });
+const botAuth = () => ({
+  Authorization: `Bearer ${jwt.sign({ sub: USER, rol: "user", type: "access", bot: true }, "test-secret")}`,
+});
 
 describe("POST /voice/channels/:id/join (SCRUM-21)", () => {
   it("CA1: miembro con acceso recibe url + token del SFU y la sala queda creada con metadata del server", async () => {
@@ -121,6 +124,35 @@ describe("POST /voice/channels/:id/join (SCRUM-21)", () => {
     await request(app).post(`/voice/channels/${CHANNEL}/join`).set(auth());
 
     expect(rooms.removed).toHaveLength(0);
+  });
+
+  it("bot (claim bot del JWT): entra a otro canal SIN salir del anterior y el token lo marca como bot", async () => {
+    const { app, rooms, presence } = setup();
+    //Aunque la presencia tuviera un canal viejo (ej. de antes de marcar la cuenta), no se usa.
+    await presence.setCurrent(USER, CHANNEL_2);
+
+    const res = await request(app).post(`/voice/channels/${CHANNEL}/join`).set(botAuth());
+
+    expect(res.status).toBe(200);
+    expect(rooms.removed).toHaveLength(0);
+    expect(rooms.issued[0]).toMatchObject({ identity: USER, bot: true });
+  });
+
+  it("bot: sigue sujeto a check-membership y al permiso de conectar", async () => {
+    const { app, rooms, membership } = setup();
+    membership.access = { allowed: false, serverId: null, channelType: null, permissions: null };
+
+    const res = await request(app).post(`/voice/channels/${CHANNEL}/join`).set(botAuth());
+
+    expect(res.status).toBe(403);
+    expect(rooms.issued).toHaveLength(0);
+  });
+
+  it("usuario comun: el token NO lo marca como bot", async () => {
+    const { app, rooms } = setup();
+    await request(app).post(`/voice/channels/${CHANNEL}/join`).set(auth());
+
+    expect(rooms.issued[0].bot).toBe(false);
   });
 
   it("CA3: si falla la desconexion del canal anterior, igual permite unirse (el webhook limpia despues)", async () => {

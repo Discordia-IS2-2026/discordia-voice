@@ -61,8 +61,16 @@ export class VoiceService {
     return access;
   }
 
-  async join(params: { channelId: string; userId: string; accessToken: string; traceId?: string; log: Logger }): Promise<JoinResult> {
-    const { channelId, userId, accessToken, traceId, log } = params;
+  async join(params: {
+    channelId: string;
+    userId: string;
+    //Cuenta de servicio: puede estar en varios canales a la vez (ej. el bot de musica, uno por servidor)
+    isBot?: boolean;
+    accessToken: string;
+    traceId?: string;
+    log: Logger;
+  }): Promise<JoinResult> {
+    const { channelId, userId, isBot = false, accessToken, traceId, log } = params;
     const { rooms, presence, profiles } = this.deps;
 
     const access = await this.authorize(channelId, userId, traceId, log);
@@ -71,7 +79,8 @@ export class VoiceService {
     //Cambio de canal: si el usuario ya esta en otro canal de voz, lo
     //desconectamos del primero antes de darle acceso al segundo. Se hace en el
     //servidor (no solo en el cliente) para cubrir tambien dos dispositivos.
-    const current = await presence.getCurrent(userId);
+    //Un bot no cambia de canal: suma uno mas (no tiene canal actual en la presencia).
+    const current = isBot ? null : await presence.getCurrent(userId);
     if (current && current !== channelId) {
       try {
         await rooms.removeParticipant(roomName(current), userId);
@@ -100,9 +109,10 @@ export class VoiceService {
       name: profile?.name ?? "Usuario",
       avatarUrl: profile?.avatarUrl ?? null,
       canPublish: timedOutUntil === null,
+      bot: isBot,
     });
 
-    log.info({ channelId, serverId: access.serverId, timedOut: timedOutUntil !== null }, "token de voz emitido");
+    log.info({ channelId, serverId: access.serverId, timedOut: timedOutUntil !== null, bot: isBot }, "token de voz emitido");
     return {
       url: config.livekit.publicUrl,
       token,

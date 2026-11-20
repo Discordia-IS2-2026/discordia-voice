@@ -17,6 +17,20 @@ describe("LiveKitRooms.issueToken", () => {
     expect(claims.exp! - claims.nbf!).toBeLessThanOrEqual(300);
   });
 
+  it("una cuenta de servicio lleva bot: true en la metadata firmada; los demas no", async () => {
+    const decode = async (bot?: boolean) =>
+      JSON.parse(
+        (jwt.verify(
+          await new LiveKitRooms().issueToken({ room: "voice:abc", identity: "bot-1", name: "MusicBot", avatarUrl: null, bot }),
+          "devsecret-devsecret-devsecret-0123456789"
+        ) as jwt.JwtPayload).metadata
+      );
+
+    expect(await decode(true)).toEqual({ avatarUrl: null, bot: true });
+    expect(await decode(false)).toEqual({ avatarUrl: null });
+    expect(await decode()).toEqual({ avatarUrl: null });
+  });
+
   it("limita las fuentes publicables a las especificadas para una llamada privada", async () => {
     const raw = await new LiveKitRooms().issueToken({
       room: "dm:call-1",

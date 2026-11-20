@@ -16,6 +16,9 @@ export interface IssueTokenParams {
   //false = entra como oyente (miembro aislado temporalmente). Por defecto true.
   //Se usa canPublish y no `sources: []`: en LiveKit una lista vacia habilita todas las fuentes.
   canPublish?: boolean;
+  //Cuenta de servicio: queda en la metadata del participante para que el webhook no
+  //le guarde un "canal actual" (un bot esta en varios a la vez).
+  bot?: boolean;
 }
 
 //Lo que puede publicar quien entra a un canal de voz: microfono, camara y pantalla
@@ -97,14 +100,14 @@ export class LiveKitRooms implements VoiceRooms {
     });
   }
 
-  async issueToken({ room, identity, name, avatarUrl, sources, canPublish = true }: IssueTokenParams): Promise<string> {
+  async issueToken({ room, identity, name, avatarUrl, sources, canPublish = true, bot = false }: IssueTokenParams): Promise<string> {
     const token = new AccessToken(config.livekit.apiKey, config.livekit.apiSecret, {
       identity,
       name,
       ttl: config.livekit.tokenTtlSeconds,
       //El avatar viaja en la metadata del participante, firmada por el servidor:
       //el cliente no puede falsificar quien aparece en la lista.
-      metadata: JSON.stringify({ avatarUrl }),
+      metadata: JSON.stringify(bot ? { avatarUrl, bot: true } : { avatarUrl }),
     });
     token.addGrant({
       room,

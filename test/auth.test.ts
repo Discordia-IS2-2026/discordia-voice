@@ -20,6 +20,13 @@ describe("verifyAccessToken", () => {
     const claims = verifyAccessToken(sign({ sub: "u-1", rol: "staff", type: "access" }));
     expect(claims.userId).toBe("u-1");
     expect(claims.rol).toBe("staff");
+    expect(claims.bot).toBe(false);
+  });
+
+  it("bot: true solo si el token lo trae literal (cuenta de servicio)", () => {
+    expect(verifyAccessToken(sign({ sub: "u-1", rol: "user", type: "access", bot: true })).bot).toBe(true);
+    expect(verifyAccessToken(sign({ sub: "u-1", rol: "user", type: "access", bot: "true" })).bot).toBe(false);
+    expect(verifyAccessToken(sign({ sub: "u-1", rol: "user", type: "access", bot: 1 })).bot).toBe(false);
   });
 
   it("rechaza un refresh token aunque la firma sea valida", () => {
