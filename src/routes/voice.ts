@@ -23,6 +23,7 @@ export function createVoiceRouter(service: VoiceService): Router {
       const result = await service.join({
         channelId,
         userId: req.userId,
+        isBot: req.isBot,
         accessToken: req.accessToken,
         traceId: req.traceId,
         log: req.log,

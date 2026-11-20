@@ -76,9 +76,11 @@ export class WebhookProcessor {
     }
 
     let avatarUrl: string | null = null;
+    let isBot = false;
     try {
-      const meta = JSON.parse(info.metadata || "{}") as { avatarUrl?: unknown };
+      const meta = JSON.parse(info.metadata || "{}") as { avatarUrl?: unknown; bot?: unknown };
       if (typeof meta.avatarUrl === "string") avatarUrl = meta.avatarUrl;
+      isBot = meta.bot === true;
     } catch {
       /* metadata ajena: se ignora */
     }
@@ -97,9 +99,11 @@ export class WebhookProcessor {
     };
 
     try {
-      //Solo entrar/salir cambia el canal actual; compartir pantalla no lo toca
-      if (type === "voice.joined") await this.presence.setCurrent(info.identity, channelId);
-      else if (type === "voice.left") await this.presence.clearIfCurrent(info.identity, channelId);
+      //Solo entrar/salir cambia el canal actual; compartir pantalla no lo toca.
+      //Un bot esta en varios canales a la vez: no tiene "canal actual" (si no, el join de
+      //otro servidor lo sacaria de este). Los eventos se publican igual.
+      if (!isBot && type === "voice.joined") await this.presence.setCurrent(info.identity, channelId);
+      else if (!isBot && type === "voice.left") await this.presence.clearIfCurrent(info.identity, channelId);
       await this.bus.publish(voiceEvent);
     } catch (err) {
       //Libera la marca para que el reintento del webhook si se procese
