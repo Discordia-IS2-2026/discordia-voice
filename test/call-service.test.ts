@@ -1,10 +1,10 @@
+import { TrackSource } from "livekit-server-sdk";
 import { CallService } from "../src/call-service";
 import { InMemoryCallStore } from "../src/call-store";
 import { ForbiddenError, UpstreamUnavailableError } from "../src/errors";
 import { InMemoryEventBus } from "../src/events";
 import { rootLogger } from "../src/logger";
 import { callRoomName } from "../src/domain";
-import { TrackSource } from "livekit-server-sdk";
 import { CONVERSATION, FakeDirect, FakeProfiles, FakeRooms, PEER, USER } from "./fakes";
 
 function setup() {
@@ -19,13 +19,14 @@ function setup() {
 }
 
 describe("CallService", () => {
-  it("CA1: iniciar crea la sala, da token para audio, camara y pantalla y avisa SOLO al destinatario", async () => {
+  it("CA1: iniciar crea la sala, da token con audio, camara y pantalla y avisa SOLO al destinatario", async () => {
     const { service, actor, bus, rooms } = setup();
     const { call, access } = await service.start(actor(USER), CONVERSATION);
 
     expect(call).toMatchObject({ status: "ringing", callerId: USER, calleeId: PEER, caller: { name: "Ana" } });
     expect(access.room).toBe(callRoomName(call.id));
     expect(rooms.rooms.get(access.room)?.metadata).toEqual({ kind: "call", callId: call.id });
+    // El token de una llamada permite microfono, camara y pantalla (con su audio).
     expect(rooms.issued[0].sources).toEqual([TrackSource.MICROPHONE, TrackSource.CAMERA, TrackSource.SCREEN_SHARE, TrackSource.SCREEN_SHARE_AUDIO]);
     expect(bus.publishedCalls).toHaveLength(1);
     expect(bus.publishedCalls[0]).toMatchObject({ type: "call.incoming", to: [PEER], payload: { callId: call.id, caller: { name: "Ana" } } });
