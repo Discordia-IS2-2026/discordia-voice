@@ -71,6 +71,21 @@ describe("POST /voice/webhooks/livekit", () => {
     expect(bus.published[0].type).toBe("voice.left");
   });
 
+  it("bot (metadata bot: true): publica voice.joined/left pero no le guarda ni le borra un canal actual", async () => {
+    const { presence, bus, post } = setup();
+    const bot = { identity: USER, name: "MusicBot", metadata: JSON.stringify({ avatarUrl: null, bot: true }) };
+    await presence.setCurrent(USER, CHANNEL_2);
+
+    await post(payload({ id: "evt-b1", participant: bot }));
+    expect(await presence.getCurrent(USER)).toBe(CHANNEL_2);
+
+    await post(payload({ id: "evt-b2", event: "participant_left", room: { name: roomName(CHANNEL_2), metadata: "{}" }, participant: bot }));
+    expect(await presence.getCurrent(USER)).toBe(CHANNEL_2);
+
+    expect(bus.published.map((e) => e.type)).toEqual(["voice.joined", "voice.left"]);
+    expect(bus.published[0].payload).toMatchObject({ userId: USER, name: "MusicBot", channelId: CHANNEL });
+  });
+
   it("el 'left' tardio del canal viejo NO borra el canal nuevo (cambio de canal, CA3)", async () => {
     const { presence, bus, post } = setup();
     await presence.setCurrent(USER, CHANNEL_2); // ya entro al nuevo

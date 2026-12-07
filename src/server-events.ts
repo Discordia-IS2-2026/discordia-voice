@@ -5,10 +5,21 @@ import { config } from "./config";
 import { roomName, UUID_RE } from "./domain";
 import { loggerFor } from "./logger";
 import type { VoiceRooms } from "./livekit";
+import type { MemberTimeoutEnforcer } from "./member-timeouts";
 import type { PresenceStore } from "./presence-store";
 
-//Eventos de discordia-servers que afectan a voz. Los dos primeros ya se publican hoy
-export const SERVER_EVENT_KEYS = ["membership.revoked", "member.banned", "channel.deleted", "server.deleted", "server.suspended"] as const;
+//Eventos de discordia-servers que afectan a voz. Los dos primeros ya se publican hoy.
+//member.timeout.*: aislamiento temporal (updated al aislar/reemplazar/levantar, expired
+//diferido hasta que vence). Son solo avisos: voz vuelve a consultar check-membership.
+export const SERVER_EVENT_KEYS = [
+  "membership.revoked",
+  "member.banned",
+  "channel.deleted",
+  "server.deleted",
+  "server.suspended",
+  "member.timeout.updated",
+  "member.timeout.expired",
+] as const;
 
 interface ServerEvent {
   eventId: string;
@@ -36,6 +47,8 @@ export class ServerEventsHandler {
   constructor(
     private readonly rooms: VoiceRooms,
     private readonly presence: PresenceStore,
+    //Sin el (tests viejos), los eventos de aislamiento se ignoran.
+    private readonly timeouts: MemberTimeoutEnforcer | null = null,
     private readonly log: Logger = loggerFor("server-events")
   ) {}
 
@@ -68,6 +81,13 @@ export class ServerEventsHandler {
       case "server.suspended":
         if (!e.serverId) return null;
         return () => this.closeServerRooms(e.serverId!);
+      //No se usa `until` del payload: el enforcer consulta el estado vigente a servers.
+      case "member.timeout.updated":
+      case "member.timeout.expired":
+        if (!this.timeouts || !e.serverId || !e.userId) return null;
+        return async () => {
+          await this.timeouts!.applyInServer(e.serverId!, e.userId!);
+        };
       default:
         return null;
     }

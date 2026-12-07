@@ -14,6 +14,9 @@ export interface JoinResult {
   identity: string;
   expiresInSeconds: number;
   channel: { id: string; serverId: string | null };
+  //Fin del aislamiento temporal, si el miembro esta aislado: entra como oyente (token sin
+  //canPublish) y el cliente puede mostrar "Aislado hasta HH:MM". null si puede hablar.
+  timedOutUntil: string | null;
 }
 
 export interface VoiceServiceDeps {
@@ -58,8 +61,16 @@ export class VoiceService {
     return access;
   }
 
-  async join(params: { channelId: string; userId: string; accessToken: string; traceId?: string; log: Logger }): Promise<JoinResult> {
-    const { channelId, userId, accessToken, traceId, log } = params;
+  async join(params: {
+    channelId: string;
+    userId: string;
+    //Cuenta de servicio: puede estar en varios canales a la vez (ej. el bot de musica, uno por servidor)
+    isBot?: boolean;
+    accessToken: string;
+    traceId?: string;
+    log: Logger;
+  }): Promise<JoinResult> {
+    const { channelId, userId, isBot = false, accessToken, traceId, log } = params;
     const { rooms, presence, profiles } = this.deps;
 
     const access = await this.authorize(channelId, userId, traceId, log);
@@ -68,7 +79,8 @@ export class VoiceService {
     //Cambio de canal: si el usuario ya esta en otro canal de voz, lo
     //desconectamos del primero antes de darle acceso al segundo. Se hace en el
     //servidor (no solo en el cliente) para cubrir tambien dos dispositivos.
-    const current = await presence.getCurrent(userId);
+    //Un bot no cambia de canal: suma uno mas (no tiene canal actual en la presencia).
+    const current = isBot ? null : await presence.getCurrent(userId);
     if (current && current !== channelId) {
       try {
         await rooms.removeParticipant(roomName(current), userId);
@@ -88,14 +100,19 @@ export class VoiceService {
       throw new UpstreamUnavailableError("El servicio de voz no está disponible");
     }
 
+    //Aislamiento temporal: puede entrar y escuchar, pero no publicar. Si lo aislan o lo
+    //liberan ya conectado, lo ajusta MemberTimeoutEnforcer (evento de servers / webhook).
+    const timedOutUntil = access.timedOutUntil ?? null;
     const token = await rooms.issueToken({
       room,
       identity: userId,
       name: profile?.name ?? "Usuario",
       avatarUrl: profile?.avatarUrl ?? null,
+      canPublish: timedOutUntil === null,
+      bot: isBot,
     });
 
-    log.info({ channelId, serverId: access.serverId }, "token de voz emitido");
+    log.info({ channelId, serverId: access.serverId, timedOut: timedOutUntil !== null, bot: isBot }, "token de voz emitido");
     return {
       url: config.livekit.publicUrl,
       token,
@@ -103,6 +120,7 @@ export class VoiceService {
       identity: userId,
       expiresInSeconds: config.livekit.tokenTtlSeconds,
       channel: { id: channelId, serverId: access.serverId },
+      timedOutUntil,
     };
   }
 

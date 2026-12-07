@@ -39,6 +39,8 @@ await outbox.append([event]);
 | `server.deleted` | `serverId` | Cierra todas las salas del servidor |
 | `member.banned` | `serverId`, `userId` | Igual que `membership.revoked` |
 | `server.suspended` | `serverId` | Cierra todas las salas del servidor |
+| `member.timeout.updated` | `serverId`, `userId` | Aislamiento temporal: vuelve a consultar check-membership y ajusta `canPublish` (ver abajo) |
+| `member.timeout.expired` | `serverId`, `userId` | Igual que `member.timeout.updated` (es el aviso diferido de vencimiento) |
 
 Ejemplos completos:
 ```json
@@ -56,6 +58,26 @@ Ejemplos completos:
   "payload": { "serverId": "11111111-1111-4111-8111-111111111111", "userId": "44444444-4444-4444-8444-444444444444", "bannedBy": "…" } }
 ```
 Comportamiento de voz: la acción es idempotente (si la persona ya no está en la sala, no pasa nada); si falla algo transitorio, el mensaje vuelve a la cola y se reintenta; los eventos mal formados se descartan.
+
+**Aislamiento temporal (`member.timeout.*`).** Los dos eventos son solo avisos:
+voz no usa `until` del payload.
+
+1. Busca en LiveKit las salas de canales de voz de `serverId` donde está `userId`
+   (`listRooms` filtrado por metadata y `listParticipants`).
+2. En cada una vuelve a consultar `check-membership`.
+3. Si la respuesta trae `timedOutUntil`, aplica `updateParticipant` con
+   `canPublish: false`; si no lo trae, con `canPublish: true`. Siempre manda el set
+   completo: `canSubscribe: true`, `canPublishData: false` y las fuentes del canal.
+
+Detalles:
+
+- Un evento viejo, repetido o desordenado termina aplicando el estado vigente.
+- Si la persona no tiene acceso o le falta `CONNECT_VOICE` (por ejemplo, la
+  expulsaron), no se toca nada: de sacarla se encarga `membership.revoked`.
+- Si falla servers o LiveKit, el mensaje vuelve a la cola.
+- El webhook `participant_joined` hace la misma verificación al entrar y corrige el
+  permiso si no coincide (token pedido antes de un cambio). Es best effort: si
+  servers no responde, solo se loguea.
 
 ## 4. Eventos que voz publica (exchange `discordia.voice`, topic, durable; routing key = `type`)
 | Evento | Payload |
